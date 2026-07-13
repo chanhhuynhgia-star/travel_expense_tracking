@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>Chia tiền du lịch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<style>
+  body {
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    background: #FFFFFF;
+    color: #1A1A1A;
+    margin: 0;
+  }
+  input:focus, select:focus, button:focus-visible {
+    outline: 2px solid #E2442B;
+    outline-offset: 2px;
+  }
+  * { box-sizing: border-box; }
+  .animate-spin { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo, useRef } = React;
+
+// ============ Icon components (inline SVG thay cho lucide-react) ============
+const I = ({ children, size = 16, color = "currentColor", className = "" }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24"
+    fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    {children}
+  </svg>
+);
+const Plus = (p) => <I {...p}><path d="M5 12h14"/><path d="M12 5v14"/></I>;
+const Trash2 = (p) => <I {...p}><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></I>;
+const Users = (p) => <I {...p}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></I>;
+const Receipt = (p) => <I {...p}><path d="M4 2v20l2-2 2 2 2-2 2 2 2-2 2 2 2-2 2 2V2l-2 2-2-2-2 2-2-2-2 2-2-2-2 2Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></I>;
+const PieChart = (p) => <I {...p}><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></I>;
+const Copy = (p) => <I {...p}><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></I>;
+const Download = (p) => <I {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></I>;
+const Check = (p) => <I {...p}><polyline points="20 6 9 17 4 12"/></I>;
+const ArrowRight = (p) => <I {...p}><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></I>;
+const ChevronLeft = (p) => <I {...p}><path d="m15 18-6-6 6-6"/></I>;
+const Pencil = (p) => <I {...p}><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></I>;
+const Upload = (p) => <I {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></I>;
+const Loader2 = (p) => <I {...p}><path d="M21 12a9 9 0 1 1-6.219-8.56"/></I>;
+const X = (p) => <I {...p}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></I>;
+const MapPin = (p) => <I {...p}><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></I>;
+
+// ============ Brand tokens ============
+const BRAND = {
+  red: "#E2442B",
+  redSoft: "#FCEDEA",
+  ink: "#1A1A1A",
+  gray: "#6B7280",
+  green: "#16A34A",
+  greenSoft: "#EAF7EF",
+};
+const STORAGE_KEY = "trips-data-v1";
+
+// ============ Helpers ============
+const fmt = (n) => new Intl.NumberFormat("vi-VN").format(Math.round(n)) + " ₫";
+const parseAmount = (s) => {
+  const digits = String(s).replace(/[^\d]/g, "");
+  return digits ? parseInt(digits, 10) : 0;
+};
+const fmtInput = (n) => (n ? new Intl.NumberFormat("vi-VN").format(n) : "");
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function loadTrips() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return [];
+}
+
+function saveTrips(trips) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(trips));
+    return true;
+  } catch (e) {
+    console.error("Không lưu được:", e);
+    return false;
+  }
+}
+
+// ============ Main App ============
+function App() {
+  const [trips, setTrips] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [currentTripId, setCurrentTripId] = useState(null);
+  const [saveError, setSaveError] = useState(false);
+
+  useEffect(() => {
+    setTrips(loadTrips());
+    setLoaded(true);
+  }, []);
+
+  const updateTrips = (next) => {
+    setTrips(next);
+    setSaveError(!saveTrips(next));
+  };
+
+  const currentTrip = trips.find((t) => t.id === currentTripId) || null;
+
+  const updateCurrentTrip = (patch) => {
+    updateTrips(
+      trips.map((t) =>
+        t.id === currentTripId ? { ...t, ...patch, updatedAt: Date.now() } : t
+      )
+    );
+  };
+
+  return (
+    <div style={{ minHeight: "100vh" }}>
+      {saveError && (
+        <div className="max-w-lg mx-auto px-5 pt-3">
+          <p className="text-xs rounded-xl px-3 py-2" style={{ background: BRAND.redSoft, color: BRAND.red }}>
+            Không lưu được dữ liệu. Kiểm tra trình duyệt có bật localStorage không.
+          </p>
+        </div>
+      )}
+      {!loaded ? (
+        <div className="flex items-center justify-center pt-24">
+          <Loader2 color={BRAND.red} className="animate-spin" size={20} />
+        </div>
+      ) : currentTrip ? (
+        <TripDetail trip={currentTrip} updateTrip={updateCurrentTrip} goBack={() => setCurrentTripId(null)} />
+      ) : (
+        <TripList trips={trips} updateTrips={updateTrips} openTrip={setCurrentTripId} />
+      )}
+    </div>
+  );
+}
+
+// ============ Trip list ============
+function TripList({ trips, updateTrips, openTrip }) {
+  const [name, setName] = useState("");
+
+  const create = () => {
+    const n = name.trim();
+    if (!n) return;
+    const trip = {
+      id: newId(), name: n, members: [], expenses: [],
+      createdAt: Date.now(), updatedAt: Date.now(),
+    };
+    updateTrips([trip, ...trips]);
+    setName("");
+    openTrip(trip.id);
+  };
+
+  const remove = (id) => {
+    if (!window.confirm("Xoá chuyến đi này? Toàn bộ chi phí sẽ mất.")) return;
+    updateTrips(trips.filter((t) => t.id !== id));
+  };
+
+  return (
+    <div className="max-w-lg mx-auto px-5 pt-8 pb-16">
+      <div className="flex items-center gap-2 mb-6">
+        <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: BRAND.red }}>
+          <Receipt size={18} color="#fff" />
+        </div>
+        <div>
+          <h1 className="text-xl font-extrabold leading-tight" style={{ letterSpacing: "-0.02em" }}>
+            Chia tiền du lịch
+          </h1>
+          <p className="text-xs" style={{ color: BRAND.gray }}>
+            Mỗi chuyến đi được lưu tự động trên máy này
+          </p>
+        </div>
+      </div>
+
+      <div className="flex gap-2">
+        <input
+          className="flex-1 rounded-xl border px-3 py-2.5 text-sm"
+          style={{ borderColor: "#E5E7EB" }}
+          placeholder="Tên chuyến đi mới (ví dụ: Đà Lạt 7/2026)"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && create()}
+        />
+        <button
+          onClick={create}
+          className="rounded-xl px-4 flex items-center gap-1 text-sm font-semibold text-white"
+          style={{ background: BRAND.red }}
+        >
+          <Plus size={16} color="#fff" /> Tạo
+        </button>
+      </div>
+
+      {trips.length === 0 ? (
+        <p className="text-sm mt-8 text-center" style={{ color: BRAND.gray }}>
+          Chưa có chuyến đi nào. Tạo chuyến đầu tiên để bắt đầu ghi chi phí.
+        </p>
+      ) : (
+        <ul className="mt-5 space-y-2.5">
+          {trips.map((t) => {
+            const total = t.expenses.reduce((s, e) => s + e.amount, 0);
+            return (
+              <li
+                key={t.id}
+                className="rounded-2xl px-4 py-3.5 flex items-center justify-between cursor-pointer"
+                style={{ background: "#FAFAF9" }}
+                onClick={() => openTrip(t.id)}
+              >
+                <div>
+                  <p className="font-semibold text-sm flex items-center gap-1.5">
+                    <MapPin size={13} color={BRAND.red} /> {t.name}
+                  </p>
+                  <p className="text-xs mt-0.5" style={{ color: BRAND.gray }}>
+                    {t.members.length} thành viên · {t.expenses.length} khoản · {fmt(total)}
+                  </p>
+                </div>
+                <button onClick={(e) => { e.stopPropagation(); remove(t.id); }} aria-label={`Xoá ${t.name}`}>
+                  <Trash2 size={16} color={BRAND.gray} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ============ Trip detail ============
+function TripDetail({ trip, updateTrip, goBack }) {
+  const [tab, setTab] = useState("expenses");
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(trip.name);
+
+  const balances = useMemo(() => {
+    const map = {};
+    trip.members.forEach((m) => (map[m.id] = { paid: 0, share: 0 }));
+    trip.expenses.forEach((e) => {
+      if (map[e.payerId]) map[e.payerId].paid += e.amount;
+      if (e.splitMode === "equal") {
+        const per = e.amount / e.participantIds.length;
+        e.participantIds.forEach((pid) => { if (map[pid]) map[pid].share += per; });
+      } else {
+        Object.entries(e.customShares).forEach(([pid, amt]) => {
+          if (map[pid]) map[pid].share += amt;
+        });
+      }
+    });
+    return map;
+  }, [trip]);
+
+  const total = useMemo(() => trip.expenses.reduce((s, e) => s + e.amount, 0), [trip]);
+
+  const settlements = useMemo(() => {
+    const debtors = [], creditors = [];
+    trip.members.forEach((m) => {
+      const b = balances[m.id];
+      if (!b) return;
+      const net = b.paid - b.share;
+      if (net < -0.5) debtors.push({ name: m.name, amt: -net });
+      else if (net > 0.5) creditors.push({ name: m.name, amt: net });
+    });
+    debtors.sort((a, b) => b.amt - a.amt);
+    creditors.sort((a, b) => b.amt - a.amt);
+    const result = [];
+    let i = 0, j = 0;
+    while (i < debtors.length && j < creditors.length) {
+      const pay = Math.min(debtors[i].amt, creditors[j].amt);
+      result.push({ from: debtors[i].name, to: creditors[j].name, amt: pay });
+      debtors[i].amt -= pay;
+      creditors[j].amt -= pay;
+      if (debtors[i].amt < 0.5) i++;
+      if (creditors[j].amt < 0.5) j++;
+    }
+    return result;
+  }, [trip, balances]);
+
+  const saveName = () => {
+    const n = nameDraft.trim();
+    if (n) updateTrip({ name: n });
+    setEditingName(false);
+  };
+
+  return (
+    <div className="max-w-lg mx-auto px-5 pt-6 pb-16">
+      <div className="flex items-center gap-2 mb-4">
+        <button onClick={goBack} aria-label="Quay lại" className="p-1 -ml-1">
+          <ChevronLeft size={22} />
+        </button>
+        {editingName ? (
+          <div className="flex-1 flex gap-2">
+            <input
+              className="flex-1 rounded-xl border px-3 py-1.5 text-sm font-semibold"
+              style={{ borderColor: "#E5E7EB" }}
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && saveName()}
+              autoFocus
+            />
+            <button onClick={saveName} className="text-xs font-semibold px-3 rounded-xl text-white"
+              style={{ background: BRAND.red }}>Lưu</button>
+          </div>
+        ) : (
+          <h1 className="text-lg font-extrabold flex items-center gap-2 flex-1" style={{ letterSpacing: "-0.02em" }}>
+            {trip.name}
+            <button onClick={() => { setNameDraft(trip.name); setEditingName(true); }} aria-label="Sửa tên">
+              <Pencil size={13} color={BRAND.gray} />
+            </button>
+          </h1>
+        )}
+      </div>
+
+      <nav className="flex gap-1 mb-4">
+        {[
+          { key: "members", label: "Thành viên", icon: Users },
+          { key: "expenses", label: "Chi phí", icon: Receipt },
+          { key: "summary", label: "Tổng kết", icon: PieChart },
+        ].map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold"
+            style={tab === key
+              ? { background: BRAND.red, color: "#fff" }
+              : { background: "#F5F5F4", color: BRAND.gray }}
+          >
+            <Icon size={15} color={tab === key ? "#fff" : BRAND.gray} />
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "members" && <MembersTab trip={trip} updateTrip={updateTrip} />}
+      {tab === "expenses" && <ExpensesTab trip={trip} updateTrip={updateTrip} goMembers={() => setTab("members")} />}
+      {tab === "summary" && <SummaryTab trip={trip} balances={balances} settlements={settlements} total={total} />}
+    </div>
+  );
+}
+
+// ============ Members ============
+function MembersTab({ trip, updateTrip }) {
+  const [name, setName] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [editDraft, setEditDraft] = useState("");
+
+  const add = () => {
+    const n = name.trim();
+    if (!n) return;
+    updateTrip({ members: [...trip.members, { id: newId(), name: n }] });
+    setName("");
+  };
+
+  const remove = (id) => {
+    const used = trip.expenses.some((e) => e.payerId === id || e.participantIds.includes(id));
+    if (used) {
+      alert("Thành viên này đang có trong chi phí, hãy sửa hoặc xoá chi phí liên quan trước.");
+      return;
+    }
+    updateTrip({ members: trip.members.filter((m) => m.id !== id) });
+  };
+
+  const saveEdit = (id) => {
+    const n = editDraft.trim();
+    if (n) updateTrip({ members: trip.members.map((m) => (m.id === id ? { ...m, name: n } : m)) });
+    setEditingId(null);
+  };
+
+  return (
+    <div>
+      <div className="flex gap-2">
+        <input
+          className="flex-1 rounded-xl border px-3 py-2.5 text-sm"
+          style={{ borderColor: "#E5E7EB" }}
+          placeholder="Tên thành viên"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+        />
+        <button onClick={add} className="rounded-xl px-4 flex items-center gap-1 text-sm font-semibold text-white"
+          style={{ background: BRAND.red }}>
+          <Plus size={16} color="#fff" /> Thêm
+        </button>
+      </div>
+
+      {trip.members.length === 0 ? (
+        <p className="text-sm mt-6 text-center" style={{ color: BRAND.gray }}>
+          Thêm các thành viên trong chuyến đi để bắt đầu.
+        </p>
+      ) : (
+        <ul className="mt-4 space-y-2">
+          {trip.members.map((m) => (
+            <li key={m.id} className="flex items-center justify-between rounded-xl px-4 py-3 gap-2"
+              style={{ background: "#FAFAF9" }}>
+              {editingId === m.id ? (
+                <>
+                  <input
+                    className="flex-1 rounded-lg border px-2.5 py-1.5 text-sm"
+                    style={{ borderColor: "#E5E7EB" }}
+                    value={editDraft}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && saveEdit(m.id)}
+                    autoFocus
+                  />
+                  <button onClick={() => saveEdit(m.id)} aria-label="Lưu tên">
+                    <Check size={16} color={BRAND.green} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="font-medium text-sm flex-1">{m.name}</span>
+                  <button onClick={() => { setEditingId(m.id); setEditDraft(m.name); }} aria-label="Sửa">
+                    <Pencil size={14} color={BRAND.gray} />
+                  </button>
+                  <button onClick={() => remove(m.id)} aria-label="Xoá">
+                    <Trash2 size={16} color={BRAND.gray} />
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ============ Expenses ============
+function ExpensesTab({ trip, updateTrip, goMembers }) {
+  const [showForm, setShowForm] = useState(false);
+  const [editingExpense, setEditingExpense] = useState(null);
+  const [importPreview, setImportPreview] = useState(null);
+  const importInputRef = useRef(null);
+
+  if (trip.members.length < 2) {
+    return (
+      <div className="text-center mt-8">
+        <p className="text-sm" style={{ color: BRAND.gray }}>
+          Cần ít nhất hai thành viên để ghi chi phí.
+        </p>
+        <button onClick={goMembers} className="mt-3 text-sm font-semibold" style={{ color: BRAND.red }}>
+          Thêm thành viên →
+        </button>
+      </div>
+    );
+  }
+
+  const saveExpense = (exp) => {
+    if (editingExpense) {
+      updateTrip({ expenses: trip.expenses.map((e) => (e.id === exp.id ? exp : e)) });
+    } else {
+      updateTrip({ expenses: [...trip.expenses, exp] });
+    }
+    setShowForm(false);
+    setEditingExpense(null);
+  };
+
+  const handleImport = async (file) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      let rows = [];
+      if (file.name.toLowerCase().endsWith(".json")) {
+        const arr = JSON.parse(text);
+        rows = (Array.isArray(arr) ? arr : []).map((r) => ({
+          title: String(r.title || r.ten || r["tên"] || "").trim(),
+          amount: parseAmount(r.amount ?? r.sotien ?? r["số tiền"] ?? 0),
+          payerName: String(r.payer || r.nguoitra || r["người trả"] || "").trim(),
+        }));
+      } else {
+        rows = text
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => {
+            const parts = line.split(/[,;]\s*/);
+            return {
+              title: (parts[0] || "").trim(),
+              amount: parseAmount(parts[1] || ""),
+              payerName: (parts[2] || "").trim(),
+            };
+          });
+      }
+      rows = rows.filter((r) => r.title && r.amount > 0);
+      if (rows.length === 0) {
+        alert("Không tìm thấy dòng hợp lệ. Định dạng CSV: tên khoản, số tiền, người trả (tuỳ chọn).");
+        return;
+      }
+      setImportPreview(rows);
+    } catch (err) {
+      alert("Không đọc được file. Kiểm tra định dạng CSV hoặc JSON.");
+    } finally {
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
+  };
+
+  const confirmImport = () => {
+    const allIds = trip.members.map((m) => m.id);
+    const newExpenses = importPreview.map((r) => {
+      const payer = trip.members.find((m) => m.name.toLowerCase() === r.payerName.toLowerCase()) || trip.members[0];
+      return {
+        id: newId(), title: r.title, amount: r.amount,
+        payerId: payer.id, participantIds: [...allIds],
+        splitMode: "equal", customShares: {},
+      };
+    });
+    updateTrip({ expenses: [...trip.expenses, ...newExpenses] });
+    setImportPreview(null);
+  };
+
+  return (
+    <div>
+      {!showForm && !importPreview && (
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => { setEditingExpense(null); setShowForm(true); }}
+            className="rounded-xl py-3 text-xs font-semibold text-white flex flex-col items-center gap-1"
+            style={{ background: BRAND.red }}
+          >
+            <Plus size={16} color="#fff" /> Ghi mới
+          </button>
+          <button
+            onClick={() => importInputRef.current?.click()}
+            className="rounded-xl py-3 text-xs font-semibold flex flex-col items-center gap-1"
+            style={{ background: "#F5F5F4", color: BRAND.ink }}
+          >
+            <Upload size={16} color={BRAND.ink} /> Import CSV/JSON
+          </button>
+        </div>
+      )}
+      <input ref={importInputRef} type="file" accept=".csv,.json,text/csv,application/json"
+        className="hidden" onChange={(e) => handleImport(e.target.files?.[0])} />
+
+      {importPreview && (
+        <div className="rounded-2xl border p-4 mt-1" style={{ borderColor: "#E5E7EB" }}>
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-sm font-extrabold">Xem trước import ({importPreview.length} khoản)</h3>
+            <button onClick={() => setImportPreview(null)}><X size={16} color={BRAND.gray} /></button>
+          </div>
+          <ul className="space-y-1.5 max-h-48 overflow-y-auto">
+            {importPreview.map((r, i) => (
+              <li key={i} className="flex justify-between text-xs">
+                <span className="truncate mr-2">{r.title}{r.payerName ? ` — ${r.payerName} trả` : ""}</span>
+                <span className="font-semibold whitespace-nowrap">{fmt(r.amount)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs mt-2" style={{ color: BRAND.gray }}>
+            Mặc định chia đều cho tất cả. Nếu không ghi người trả, sẽ gán cho {trip.members[0].name}. Có thể sửa từng khoản sau khi import.
+          </p>
+          <button onClick={confirmImport} className="w-full mt-3 py-2.5 rounded-xl text-sm font-semibold text-white"
+            style={{ background: BRAND.red }}>
+            Import {importPreview.length} khoản
+          </button>
+        </div>
+      )}
+
+      {showForm && (
+        <ExpenseForm
+          members={trip.members}
+          initialExpense={editingExpense}
+          onSave={saveExpense}
+          onCancel={() => { setShowForm(false); setEditingExpense(null); }}
+        />
+      )}
+
+      <ul className="mt-4 space-y-2">
+        {trip.expenses.map((e) => {
+          const payer = trip.members.find((m) => m.id === e.payerId);
+          return (
+            <li key={e.id} className="rounded-xl px-4 py-3" style={{ background: "#FAFAF9" }}>
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-sm">{e.title}</span>
+                <span className="font-extrabold text-sm" style={{ color: BRAND.red }}>{fmt(e.amount)}</span>
+              </div>
+              <div className="flex items-center justify-between mt-1">
+                <span className="text-xs" style={{ color: BRAND.gray }}>
+                  {payer?.name} trả trước · {e.participantIds.length} người chia
+                  {e.splitMode === "custom" ? " (tùy chỉnh)" : " đều"}
+                </span>
+                <span className="flex gap-2.5">
+                  <button onClick={() => { setEditingExpense(e); setShowForm(true); }} aria-label="Sửa">
+                    <Pencil size={14} color={BRAND.gray} />
+                  </button>
+                  <button onClick={() => updateTrip({ expenses: trip.expenses.filter((x) => x.id !== e.id) })} aria-label="Xoá">
+                    <Trash2 size={14} color={BRAND.gray} />
+                  </button>
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {trip.expenses.length === 0 && !showForm && !importPreview && (
+        <p className="text-sm mt-6 text-center" style={{ color: BRAND.gray }}>
+          Chưa có chi phí nào. Ghi mới hoặc import từ file.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ============ Expense form ============
+function ExpenseForm({ members, initialExpense, onSave, onCancel }) {
+  const init = initialExpense || {};
+  const [title, setTitle] = useState(init.title || "");
+  const [amountStr, setAmountStr] = useState(init.amount ? String(init.amount) : "");
+  const [payerId, setPayerId] = useState(init.payerId || members[0].id);
+  const [participantIds, setParticipantIds] = useState(
+    init.participantIds ? [...init.participantIds] : members.map((m) => m.id)
+  );
+  const [splitMode, setSplitMode] = useState(init.splitMode || "equal");
+  const [customStr, setCustomStr] = useState(() => {
+    if (init.customShares) {
+      const o = {};
+      Object.entries(init.customShares).forEach(([k, v]) => (o[k] = String(v)));
+      return o;
+    }
+    return {};
+  });
+
+  const amount = parseAmount(amountStr);
+  const toggle = (id) => setParticipantIds((prev) =>
+    prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+  const customTotal = participantIds.reduce((s, id) => s + parseAmount(customStr[id] || ""), 0);
+  const remaining = amount - customTotal;
+  const canSave = title.trim() && amount > 0 && participantIds.length > 0 &&
+    (splitMode === "equal" || remaining === 0);
+
+  const save = () => {
+    const customShares = {};
+    if (splitMode === "custom") {
+      participantIds.forEach((id) => { customShares[id] = parseAmount(customStr[id] || ""); });
+    }
+    onSave({
+      id: init.id || newId(),
+      title: title.trim(), amount, payerId,
+      participantIds: [...participantIds], splitMode, customShares,
+    });
+  };
+
+  return (
+    <div className="rounded-2xl border p-4 space-y-3 mt-3" style={{ borderColor: "#E5E7EB" }}>
+      <h3 className="text-sm font-extrabold">{initialExpense ? "Sửa chi phí" : "Chi phí mới"}</h3>
+      <input className="w-full rounded-xl border px-3 py-2.5 text-sm" style={{ borderColor: "#E5E7EB" }}
+        placeholder="Khoản chi (ví dụ: Ăn tối hải sản)"
+        value={title} onChange={(e) => setTitle(e.target.value)} />
+      <input className="w-full rounded-xl border px-3 py-2.5 text-sm font-semibold" style={{ borderColor: "#E5E7EB" }}
+        inputMode="numeric" placeholder="Số tiền (VND)"
+        value={fmtInput(amount)} onChange={(e) => setAmountStr(e.target.value)} />
+
+      <div>
+        <p className="text-xs font-semibold mb-1.5" style={{ color: BRAND.gray }}>Ai trả trước?</p>
+        <div className="flex flex-wrap gap-1.5">
+          {members.map((m) => (
+            <button key={m.id} onClick={() => setPayerId(m.id)}
+              className="px-3 py-1.5 rounded-full text-xs font-semibold"
+              style={payerId === m.id
+                ? { background: BRAND.red, color: "#fff" }
+                : { background: "#F5F5F4", color: BRAND.ink }}>
+              {m.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold mb-1.5" style={{ color: BRAND.gray }}>Ai tham gia chia khoản này?</p>
+        <div className="flex flex-wrap gap-1.5">
+          {members.map((m) => {
+            const on = participantIds.includes(m.id);
+            return (
+              <button key={m.id} onClick={() => toggle(m.id)}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1"
+                style={on
+                  ? { background: BRAND.redSoft, color: BRAND.red, border: `1px solid ${BRAND.red}` }
+                  : { background: "#F5F5F4", color: BRAND.gray, border: "1px solid transparent" }}>
+                {on && <Check size={12} color={BRAND.red} />}
+                {m.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <p className="text-xs font-semibold mb-1.5" style={{ color: BRAND.gray }}>Cách chia</p>
+        <div className="flex gap-1.5">
+          {[{ key: "equal", label: "Chia đều" }, { key: "custom", label: "Tùy chỉnh" }].map((o) => (
+            <button key={o.key} onClick={() => setSplitMode(o.key)}
+              className="flex-1 py-2 rounded-xl text-xs font-semibold"
+              style={splitMode === o.key
+                ? { background: BRAND.ink, color: "#fff" }
+                : { background: "#F5F5F4", color: BRAND.gray }}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {splitMode === "custom" && (
+        <div className="space-y-2">
+          {participantIds.map((id) => {
+            const m = members.find((x) => x.id === id);
+            return (
+              <div key={id} className="flex items-center gap-2">
+                <span className="text-xs w-24 truncate font-medium">{m?.name}</span>
+                <input className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs text-right"
+                  style={{ borderColor: "#E5E7EB" }}
+                  inputMode="numeric" placeholder="0"
+                  value={fmtInput(parseAmount(customStr[id] || ""))}
+                  onChange={(e) => setCustomStr({ ...customStr, [id]: e.target.value })} />
+              </div>
+            );
+          })}
+          <p className="text-xs font-semibold text-right"
+            style={{ color: remaining === 0 ? BRAND.green : BRAND.red }}>
+            {remaining === 0 ? "Đã khớp tổng tiền ✓"
+              : remaining > 0 ? `Còn thiếu ${fmt(remaining)}`
+              : `Dư ${fmt(-remaining)}`}
+          </p>
+        </div>
+      )}
+
+      <div className="flex gap-2 pt-1">
+        <button onClick={onCancel} className="flex-1 py-2.5 rounded-xl text-sm font-semibold"
+          style={{ background: "#F5F5F4", color: BRAND.gray }}>Huỷ</button>
+        <button onClick={save} disabled={!canSave}
+          className="flex-1 py-2.5 rounded-xl text-sm font-semibold text-white"
+          style={{ background: canSave ? BRAND.red : "#D1D5DB" }}>
+          {initialExpense ? "Cập nhật" : "Lưu chi phí"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ============ Summary ============
+function SummaryTab({ trip, balances, settlements, total }) {
+  const [copied, setCopied] = useState(false);
+
+  if (trip.expenses.length === 0) {
+    return (
+      <p className="text-sm mt-8 text-center" style={{ color: BRAND.gray }}>
+        Chưa có dữ liệu. Ghi chi phí trước rồi quay lại đây nhé.
+      </p>
+    );
+  }
+
+  const maxAbs = Math.max(1, ...trip.members.map((m) => {
+    const b = balances[m.id];
+    return Math.abs((b?.paid || 0) - (b?.share || 0));
+  }));
+
+  const buildReport = () => {
+    const lines = [];
+    lines.push(`BÁO CÁO CHIA TIỀN — ${trip.name}`);
+    lines.push(`Ngày xuất: ${new Date().toLocaleDateString("vi-VN")}`);
+    lines.push(`Tổng chi: ${fmt(total)} · ${trip.expenses.length} khoản · ${trip.members.length} thành viên`);
+    lines.push("");
+    lines.push("── CHI TIẾT CHI PHÍ ──");
+    trip.expenses.forEach((e, i) => {
+      const payer = trip.members.find((m) => m.id === e.payerId)?.name;
+      lines.push(`${i + 1}. ${e.title}: ${fmt(e.amount)} — ${payer} trả trước, ${e.participantIds.length} người chia${e.splitMode === "custom" ? " (tùy chỉnh)" : " đều"}`);
+    });
+    lines.push("");
+    lines.push("── SỐ DƯ TỪNG NGƯỜI ──");
+    trip.members.forEach((m) => {
+      const b = balances[m.id];
+      const net = b.paid - b.share;
+      lines.push(`${m.name}: đã trả ${fmt(b.paid)}, phần phải chịu ${fmt(b.share)} → ${net >= 0 ? "được nhận lại " + fmt(net) : "cần trả thêm " + fmt(-net)}`);
+    });
+    lines.push("");
+    lines.push("── THANH TOÁN GỌN NHẤT ──");
+    if (settlements.length === 0) lines.push("Mọi người đã cân bằng, không cần chuyển khoản.");
+    settlements.forEach((s) => lines.push(`${s.from} chuyển cho ${s.to}: ${fmt(s.amt)}`));
+    return lines.join("\n");
+  };
+
+  const copyReport = () => {
+    const text = buildReport();
+    const done = () => { setCopied(true); setTimeout(() => setCopied(false), 2000); };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    } else fallbackCopy(text, done);
+  };
+
+  const fallbackCopy = (text, done) => {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    done();
+  };
+
+  const downloadReport = () => {
+    const blob = new Blob([buildReport()], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bao-cao-${trip.name.replace(/\s+/g, "-")}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl p-4 text-white" style={{ background: BRAND.red }}>
+        <p className="text-xs opacity-90">Tổng chi cả chuyến</p>
+        <p className="text-2xl font-extrabold" style={{ letterSpacing: "-0.02em" }}>{fmt(total)}</p>
+        <p className="text-xs opacity-90 mt-1">{trip.expenses.length} khoản · {trip.members.length} thành viên</p>
+      </div>
+
+      <div>
+        <h2 className="text-sm font-extrabold mb-2">Số dư từng người</h2>
+        <div className="space-y-2.5">
+          {trip.members.map((m) => {
+            const b = balances[m.id];
+            const net = b.paid - b.share;
+            const w = Math.min(100, (Math.abs(net) / maxAbs) * 100);
+            const positive = net >= 0;
+            return (
+              <div key={m.id}>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="font-semibold">{m.name}</span>
+                  <span className="font-bold" style={{ color: positive ? BRAND.green : BRAND.red }}>
+                    {positive ? "+" : "−"}{fmt(Math.abs(net))}
+                  </span>
+                </div>
+                <div className="h-2 rounded-full flex" style={{ background: "#F5F5F4" }}>
+                  <div className="w-1/2 flex justify-end">
+                    {!positive && (
+                      <div className="h-2 rounded-l-full"
+                        style={{ width: `${w / 2}%`, background: BRAND.red, minWidth: net !== 0 ? 3 : 0 }} />
+                    )}
+                  </div>
+                  <div className="w-1/2">
+                    {positive && net > 0 && (
+                      <div className="h-2 rounded-r-full"
+                        style={{ width: `${w / 2}%`, background: BRAND.green, minWidth: 3 }} />
+                    )}
+                  </div>
+                </div>
+                <p className="text-xs mt-0.5" style={{ color: BRAND.gray }}>
+                  Đã trả {fmt(b.paid)} · Phần phải chịu {fmt(b.share)}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-sm font-extrabold mb-2">Thanh toán gọn nhất</h2>
+        {settlements.length === 0 ? (
+          <p className="text-sm" style={{ color: BRAND.gray }}>Mọi người đã cân bằng, không cần chuyển khoản.</p>
+        ) : (
+          <ul className="space-y-2">
+            {settlements.map((s, i) => (
+              <li key={i} className="flex items-center justify-between rounded-xl px-4 py-3"
+                style={{ background: BRAND.greenSoft }}>
+                <span className="text-sm font-medium flex items-center gap-1.5">
+                  {s.from} <ArrowRight size={14} color={BRAND.green} /> {s.to}
+                </span>
+                <span className="text-sm font-bold" style={{ color: BRAND.green }}>{fmt(s.amt)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="flex gap-2">
+        <button onClick={copyReport}
+          className="flex-1 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5"
+          style={{ background: "#F5F5F4", color: BRAND.ink }}>
+          {copied ? <Check size={15} color={BRAND.green} /> : <Copy size={15} color={BRAND.ink} />}
+          {copied ? "Đã sao chép" : "Sao chép báo cáo"}
+        </button>
+        <button onClick={downloadReport}
+          className="flex-1 py-3 rounded-xl text-sm font-semibold text-white flex items-center justify-center gap-1.5"
+          style={{ background: BRAND.red }}>
+          <Download size={15} color="#fff" /> Tải file .txt
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ============ Mount ============
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
